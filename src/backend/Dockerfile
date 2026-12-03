@@ -1,25 +1,26 @@
-# --- Стадия Builder (сборка) ---
-FROM golang:1.22-alpine AS builder
+# --- СТАДИЯ 1: TEST (Тестирование) ---
+FROM golang:1.22-alpine AS test
 WORKDIR /app
 
-# Копируем файлы зависимостей и качаем их
 COPY go.mod go.sum ./
 RUN go mod download
 
-# Копируем весь исходный код и собираем бинарник
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -o /app/server ./cmd/api/
 
-# --- Стадия Runtime (запуск) ---
-# Используем тот же образ, что и для сборки (как просил препод)
-FROM golang:1.22-alpine
+RUN CGO_ENABLED=0 go test ./...
+
+FROM test AS builder
+
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /app/server ./cmd/api/
+
+
+FROM alpine:3.24
+
 WORKDIR /app
 
-# Копируем только скомпилированный бинарник из стадии builder
+RUN apk --no-cache add ca-certificates
+
 COPY --from=builder /app/server .
 
-# Открываем порт (если твой бэкенд слушает другой порт, поменяй здесь)
 EXPOSE 8081
-
-# Запускаем бинарник
 CMD ["./server"]
